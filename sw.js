@@ -1,0 +1,8 @@
+'use strict';
+const CACHE='tabinote-shell-v08';
+const ROOT=new URL('./',self.location.href), INDEX=new URL('index.html',ROOT).href;
+async function storeShell(){const res=await fetch(INDEX,{cache:'reload'});if(!res.ok||!res.headers.get('content-type')?.includes('text/html'))throw Error('shell');const html=await res.clone().text();if(!html.includes('TRAVEL NOTE')||!html.includes('id="offlinePrepare"'))throw Error('not-ready');const cache=await caches.open(CACHE);await cache.put(INDEX,res);}
+self.addEventListener('install',e=>e.waitUntil(storeShell().then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('message',e=>{if(e.data?.type!=='PREPARE')return;e.waitUntil(storeShell().then(()=>e.ports[0]?.postMessage({ok:true}),()=>e.ports[0]?.postMessage({ok:false}))) });
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||e.request.mode!=='navigate'||u.origin!==ROOT.origin||!(u.pathname===ROOT.pathname||u.pathname===new URL(INDEX).pathname))return;e.respondWith((async()=>{const cache=await caches.open(CACHE);const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),3500);try{const res=await fetch(e.request,{cache:'no-store',signal:abort.signal});if(res.ok&&res.headers.get('content-type')?.includes('text/html')){const html=await res.clone().text();if(html.includes('TRAVEL NOTE')&&html.includes('id="offlinePrepare"')){try{await cache.put(INDEX,res.clone())}catch(err){}return res}}const fallback=await cache.match(INDEX);return fallback||res}catch(err){return await cache.match(INDEX)||new Response('オフライン準備をオンラインで行ってください。',{status:503,headers:{'Content-Type':'text/plain;charset=utf-8'}})}finally{clearTimeout(timer)}})())});
